@@ -659,12 +659,12 @@ $("verifyForm").addEventListener("submit", async (e) => {
   }
 });
 
-// Shared sample records (replace "Software Engineering" with your exact Appendix A index 2 program)
+// Shared sample records 
 const VALID_SAMPLE = {
-  credId: "CRED-2026-001",
+  credId: "CRED-2026-003",
   holder: "0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
   studentName: "Dena Alharbi",
-  program: "Software Engineering",
+  program: "Electrical Engineering",
   gradDate: "2027-05-15",
   gpa: "3.64"
 };
@@ -672,7 +672,7 @@ const VALID_SAMPLE = {
 const INVALID_SAMPLE = {
   credId: "CRED-2026-999",
   studentName: "Jawaher Awadallah",
-  program: "Software Engineering",
+  program: "Electrical Engineering",
   gradDate: "2027-05-15",
   gpa: "3.90"
 };
