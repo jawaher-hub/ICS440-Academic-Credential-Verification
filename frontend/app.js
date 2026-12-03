@@ -511,6 +511,14 @@ $("issueForm").addEventListener("submit", async (e) => {
       gpa: $("issueGpa").value
     };
     const credHash = computeSaltedCredentialHash(claims);
+    const signatureMessage = `Academic Credential Hash:\n${credHash}`;
+    const signature = await signer.signMessage(signatureMessage);
+    const signedBy = ethers.verifyMessage(signatureMessage, signature);
+
+    localStorage.setItem(
+       `signature_${rawCredId}`,
+      JSON.stringify({ signature, signedBy, credHash })
+    );
 
     if (CONFIG.USE_MOCK) {
       if (mockStore.has(credIdBytes32)) throw new Error("Credential already exists (mock).");
@@ -524,7 +532,9 @@ $("issueForm").addEventListener("submit", async (e) => {
       renderCredentialQR(rawCredId, claims);
       out.innerHTML = `<span class="badge badge-ok">Issued (Mock)</span><br/>
         <strong>ID (bytes32):</strong> <span class="mono">${credIdBytes32}</span><br/>
-        <strong>Salted Hash:</strong> <span class="mono">${credHash}</span>`;
+        <strong>Salted Hash:</strong> <span class="mono">${credHash}</span><br/>
+        <strong>Signature:</strong> <span class="mono">${signature}</span><br/>
+        <strong>Signer:</strong> <span class="mono">${signedBy}</span>`;
       return;
     }
 
@@ -542,7 +552,9 @@ $("issueForm").addEventListener("submit", async (e) => {
     out.innerHTML = `<span class="badge badge-ok">Issued On-Chain</span><br/>
       <strong>Tx Hash:</strong> <span class="mono">${receipt.hash}</span><br/>
       <strong>ID (bytes32):</strong> <span class="mono">${credIdBytes32}</span><br/>
-      <strong>Salted Hash:</strong> <span class="mono">${credHash}</span>`;
+      <strong>Salted Hash:</strong> <span class="mono">${credHash}</span><br/>
+      <strong>Signature:</strong> <span class="mono">${signature}</span><br/>
+      <strong>Signer:</strong> <span class="mono">${signedBy}</span>`;
   } catch (err) {
     out.innerHTML = `<span class="badge badge-err">Error</span> ${err.shortMessage || err.message}`;
   }
@@ -607,7 +619,10 @@ $("verifyForm").addEventListener("submit", async (e) => {
       : ethers.ZeroHash;
 
     let exists, isValid, hashMatches, details;
-
+    let readContract = null;
+    let signatureValid = false;
+    let signerAddress = "Not checked";
+    
     if (CONFIG.USE_MOCK) {
       const rec = mockStore.get(credIdBytes32);
       exists = Boolean(rec && rec.exists);
@@ -625,11 +640,29 @@ $("verifyForm").addEventListener("submit", async (e) => {
       if (!readProvider) {
         throw new Error("Connect MetaMask or open in a Web3-enabled browser to query Sepolia.");
       }
-      const readContract = new ethers.Contract(CONFIG.CONTRACT_ADDRESS, CONFIG.ABI, readProvider);
+      readContract = new ethers.Contract(CONFIG.CONTRACT_ADDRESS, CONFIG.ABI, readProvider);
       [exists, isValid, hashMatches] = await readContract.verifyCredential(credIdBytes32, presentedHash);
       details = await readContract.getCredentialDetails(credIdBytes32);
     }
+    if (!CONFIG.USE_MOCK && exists && hasFields && readContract) {
+  const saved = localStorage.getItem(
+    `signature_${$("verifyCredId").value.trim()}`
+  );
 
+  if (saved) {
+    const { signature, credHash } = JSON.parse(saved);
+    const institutionAddress = await readContract.institution();
+
+    signerAddress = ethers.verifyMessage(
+      `Academic Credential Hash:\n${credHash}`,
+      signature
+    );
+
+    signatureValid =
+      credHash.toLowerCase() === presentedHash.toLowerCase() &&
+      signerAddress.toLowerCase() === institutionAddress.toLowerCase();
+  }
+}
     const statusBadge = !exists
       ? `<span class="badge badge-err">Not Found</span>`
       : isValid
@@ -652,8 +685,15 @@ $("verifyForm").addEventListener("submit", async (e) => {
       <div><strong>ID (bytes32):</strong> <span class="mono">${credIdBytes32}</span></div>
       <div><strong>Holder:</strong> <span class="mono">${details.holderAddress}</span></div>
       <div><strong>Stored Hash:</strong> <span class="mono">${details.credentialHash}</span></div>
-      <div><strong>Issue Date:</strong> ${dateStr}</div>
-    `;
+      <div><strong>Signature:</strong>
+        <span class="badge ${signatureValid ? "badge-ok" : "badge-err"}">
+          ${signatureValid ? "Valid" : "Not Verified"}
+        </span>
+      </div>
+      <div><strong>Signer:</strong>
+        <span class="mono">${signerAddress}</span>
+      </div>
+      <div><strong>Issue Date:</strong> ${dateStr}</div>`;
   } catch (err) {
     out.innerHTML = `<span class="badge badge-err">Error</span> ${err.shortMessage || err.message}`;
   }
